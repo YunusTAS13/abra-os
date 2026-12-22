@@ -1,0 +1,7 @@
+build/
+*.o
+*.iso
+*.ppm
+*.png
+!screenshots/*.png
+__pycache__/
