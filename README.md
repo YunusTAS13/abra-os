@@ -72,6 +72,7 @@ abra/
 ├── host/          ana makinede test harness'ı ve senaryo script'i
 ├── tools/         mkiso.py, verify.py, genfont.py
 ├── licenses/      JetBrains Mono — SIL OFL 1.1
+├── LICENSE        MIT lisansı
 ├── screenshots/
 ├── build.sh       çekirdek derleme (gcc + ld + objcopy)
 ├── boot/build.sh  bootloader derleme (gcc + ld + objcopy)
@@ -112,5 +113,6 @@ Projenin devamı niteliğindeki Rust tabanlı çekirdek denemesi: [YunusTAS13/ar
 
 ## Lisans ve Kaynaklar
 
+- Lisans: [MIT](LICENSE) — Copyright (c) 2026 Yunus TAŞ. Kod ve belgeler MIT lisansı ile özgürce kullanılabilir, değiştirilebilir ve dağıtılabilir.
 - Kaynak kodu: Yunus TAŞ — [YunusTAS13](https://github.com/YunusTAS13)
-- Arayüz fontu: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License 1.1 — metin `licenses/JetBrainsMono-OFL.txt` (ISO içinde `FONTLIC.TXT`).
+- Arayüz fontu: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License 1.1 — metin `licenses/JetBrainsMono-OFL.txt` (ISO içinde `FONTLIC.TXT`). Font MIT lisansı kapsamında değildir, kendi OFL lisansına tabidir.
