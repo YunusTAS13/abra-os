@@ -183,3 +183,11 @@ void gui_inv_win(Window *w);
 void client_rect(const Window *w, int *x, int *y, int *cw, int *ch);
 void plat_efi_prepare(BootInfo *bi);
 extern char g_clip[2048];
+
+// ---- USB (usb.c) ----
+void usb_init(void);
+void usb_poll(void);
+int  usb_kbd_present(void);
+int  usb_mouse_present(void);
+void plat_usb_sc(uint8_t b);
+void plat_usb_mouse(int dx, int dy, int btn, int wheel);

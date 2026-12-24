@@ -6,7 +6,7 @@ X=${CROSS:-}
 CC=${CC:-${X}gcc}
 LD=${LD:-${X}ld}
 CF="-O2 -ffreestanding -fPIE -fno-stack-protector -mno-red-zone -fno-tree-loop-distribute-patterns -fno-builtin-memcpy -fno-builtin-memset -fvisibility=hidden -fno-delete-null-pointer-checks -Wall -Wno-misleading-indentation -fno-asynchronous-unwind-tables -mno-avx -std=gnu11"
-SRCS="lib gfx plat gui net snd apps1 apps2 apps3 media main"
+SRCS="lib gfx plat usb gui net snd apps1 apps2 apps3 media main"
 OBJS=""
 for f in $SRCS; do
     if [ -f src/$f.c ]; then $CC $CF -c src/$f.c -o $B/$f.o; OBJS="$OBJS $B/$f.o"; fi
