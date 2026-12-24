@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdarg.h>
 
-#define ABRA_VERSION "1.0"
+#define ABRA_VERSION "1.1"
 #define ABRA_MAGIC 0x41425241u
 
 typedef struct HostOps {           // yalnizca test harness'i (platform==2)
@@ -80,6 +80,12 @@ void gfx_glyph(int x, int y, uint32_t cp, uint32_t rgb, int sc);
 void gfx_text(int x, int y, const char *utf8, uint32_t rgb, int sc);
 int  gfx_text_w(const char *utf8, int sc);
 void gfx_blit(int dx, int dy, const uint32_t *src, int sw, int sh, int sx, int sy, int w, int h);
+uint32_t gfx_mix(uint32_t a, uint32_t b, uint32_t t);
+void gfx_px(int x, int y, uint32_t rgb, int a);
+void gfx_fill_a(int x, int y, int w, int h, uint32_t rgb, int a);
+void gfx_rrect(int x, int y, int w, int h, int r, uint32_t c0, uint32_t c1, int a);
+void gfx_rrect4(int x, int y, int w, int h, int rt, int rb, uint32_t c0, uint32_t c1, int a);
+void gfx_circle(int cx, int cy, int r, uint32_t col, int a);
 void gfx_mark(int x, int y, int w, int h);
 void gfx_mark_all(void);
 void gfx_present(void);
@@ -108,6 +114,22 @@ extern int g_tz_hours;
 const char *plat_name(void);
 void     cpu_brand(char *out);
 void     kpanic_screen(const char *msg, uint64_t a, uint64_t b, uint64_t c);
+
+// ---- ag (net.c) ----
+extern uint8_t my_mac[6];
+extern int net_err;
+void     net_init(void);
+void     net_poll(void);
+void     net_tick(void);
+int      net_ready(void);
+void     net_cfg(char *buf, int n);
+int      net_ping_start(const char *host, int count);
+int      net_ping_step(char *out, int n);
+int      net_ping_busy(void);
+uint32_t pci_read32(int bus, int dev, int fn, int off);
+void     pci_write32(int bus, int dev, int fn, int off, uint32_t v);
+int      pci_find(uint16_t vendor, uint16_t device, int *ob, int *od, int *of);
+void     pci_enable(int bus, int dev, int fn, uint32_t bits);
 
 // ---- RAM dosya sistemi ----
 #define FS_MAX 64
@@ -150,11 +172,11 @@ uint64_t gui_now(void);
 extern const AppDef *g_apps[];
 enum { APP_NOTEPAD, APP_CALC, APP_PAINT, APP_TERM, APP_FILES, APP_SNAKE, APP_SETTINGS, APP_SYSTEM, APP_MINES, APP_COUNT };
 // renkler
-#define C_WIN_BG   RGB(0xDC,0xE4,0xD2)
-#define C_WIN_FRM  RGB(0x1B,0x2A,0x66)
-#define C_TITLE    RGB(0x33,0x55,0xBB)
-#define C_TITLE_IN RGB(0x6B,0x77,0x99)
-#define C_TEXT     RGB(0x10,0x10,0x10)
+#define C_WIN_BG   RGB(0xEE,0xF2,0xF8)
+#define C_WIN_FRM  RGB(0x16,0x24,0x5A)
+#define C_TITLE    RGB(0x33,0x66,0xD8)
+#define C_TITLE_IN RGB(0x8E,0x9A,0xB4)
+#define C_TEXT     RGB(0x16,0x1C,0x2C)
 void gui_inv_rect(int x, int y, int w, int h);
 void gui_inv_win(Window *w);
 #define S(x) ((x) * g_scale)

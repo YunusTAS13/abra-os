@@ -49,7 +49,17 @@ static void term_cmd(Window *w, Term *t, char *cmd) {
         t_print(t, "Komutlar:\n  yardim            bu yardım\n  temizle           ekranı temizle\n  yaz <metin>       metni yazdır\n  surum             sürüm bilgisi\n  bilgi             sistem özeti\n"
                    "  bellek            bellek durumu\n  saat              tarih ve saat\n  ls                dosyaları listele\n  oku <dosya>       dosyayı göster\n  kaydet <d> <m>    dosyaya yaz\n"
                    "  sil <dosya>       dosyayı sil\n  kopyala <a> <b>   dosya kopyala\n  ac <uygulama|dosya>  uygulama/dosya aç\n  hesapla <ifade>   örn: hesapla (2+3)*4\n"
+                   "  ip                ağ bağlantısı bilgisi\n  ping <ip|ad> [n]  örn: ping 10.0.2.2 veya ping google.com\n"
                    "  klavye tr / us    klavye düzeni\n  yenidenbaslat     yeniden başlat\n  kapat             bilgisayarı kapat\n  Uygulamalar: notepad calc paint term dosyalar yilan ayarlar sistem mayin");
+    } else if (!strcmp(c, "ip") || !strcmp(c, "ag") || !strcmp(c, "ifconfig")) {
+        char b[512]; net_cfg(b, sizeof b); t_print(t, b);
+    } else if (!strcmp(c, "ping")) {
+        if (n < 2) { t_print(t, "kullanım: ping <ip veya ad> [paket sayısı]"); return; }
+        int cnt = 4; if (n > 2) { cnt = 0; for (const char *p = a[2]; *p >= '0' && *p <= '9'; p++) cnt = cnt * 10 + (*p - '0'); if (cnt < 1) cnt = 4; }
+        int r = net_ping_start(a[1], cnt);
+        if (r == -1) t_print(t, "Ağ bağdaştırıcısı bulunamadı (e1000 yok).");
+        else if (r == -2) t_print(t, "Ad çözümlenemedi (DNS).");
+        else if (r < 0) t_print(t, "Ping başlatılamadı.");
     } else if (!strcmp(c, "temizle") || !strcmp(c, "clear") || !strcmp(c, "cls")) t->nl = 0;
     else if (!strcmp(c, "yaz") || !strcmp(c, "echo")) { char b[200] = ""; for (int i = 1; i < n; i++) { strncpy_s(b + strlen(b), a[i], 200 - strlen(b)); if (i + 1 < n) strncpy_s(b + strlen(b), " ", 200 - strlen(b)); } t_print(t, b); }
     else if (!strcmp(c, "surum") || !strcmp(c, "ver")) t_print(t, "ABRA OS " ABRA_VERSION " (x86-64, BIOS+UEFI)");
@@ -57,6 +67,8 @@ static void term_cmd(Window *w, Term *t, char *cmd) {
         char cpu[64]; cpu_brand(cpu); t_printf(t, "ABRA OS %s", ABRA_VERSION); t_printf(t, "Önyükleme : %s", plat_name()); t_printf(t, "İşlemci   : %s", cpu);
         t_printf(t, "Ekran     : %dx%d", gfx_w, gfx_h); t_printf(t, "Bellek    : %d MB boş / %d MB", (int)(heap_free_bytes() >> 20), (int)(heap_total_bytes() >> 20));
         t_printf(t, "Klavye    : %s", g_layout ? "US" : "TR-Q");
+        { char nb[256]; net_cfg(nb, sizeof nb); char *nl = nb; int c = 0; while (*nl) { char ln[80]; int k = 0; while (*nl && *nl != '\n') { if (k < 79) ln[k++] = *nl; nl++; } if (*nl == '\n') nl++; ln[k] = 0;
+            if (!strncmp(ln, "IP     :", 8) || !strncmp(ln, "Ağ     :", 7)) t_print(t, ln); if (++c > 8) break; } }
     }
     else if (!strcmp(c, "bellek") || !strcmp(c, "mem")) t_printf(t, "Yığın: %d KB boş / %d KB toplam", (int)(heap_free_bytes() >> 10), (int)(heap_total_bytes() >> 10));
     else if (!strcmp(c, "saat") || !strcmp(c, "date") || !strcmp(c, "time")) { TimeInfo ti; plat_get_time(&ti); t_printf(t, "%02d.%02d.%04d %02d:%02d:%02d", ti.day, ti.mon, ti.year, ti.hour, ti.min, ti.sec); }
@@ -127,11 +139,17 @@ static void term_key(Window *w, const KeyEvent *k) {
     else if (c == K_DOWN) { if (t->hp > 0) { t->hp--; strncpy_s(t->inp, t->hist[t->hp], 200); t->il = strlen(t->inp); } else { t->hp = -1; t->il = 0; t->inp[0] = 0; } }
     else if (c == K_PGUP) t->sb += 5; else if (c == K_PGDN) { t->sb -= 5; if (t->sb < 0) t->sb = 0; }
     else if ((k->mods & MOD_CTRL) && c == 'l') t->nl = 0;
+    else if ((k->mods & MOD_CTRL) && c == 'c') { if (net_ping_busy()) t_print(t, "^C"); }
     else if ((k->mods & MOD_CTRL) && c == 'v') { for (const char *p = g_clip; *p && *p != '\n' && t->il < 190; p++) t->inp[t->il++] = *p; t->inp[t->il] = 0; }
     else if (c >= 32 && c < 0x250 && !(k->mods & MOD_CTRL) && t->il < 190) { t->il += utf8_encode(c, t->inp + t->il); t->inp[t->il] = 0; }
     gui_inv_win(w);
 }
 static void term_mouse(Window *w, int mx, int my, int b, int ev, int wh) { if (ev == EV_WHEEL) { Term *t = w->st; t->sb += wh < 0 ? 3 : -3; if (t->sb < 0) t->sb = 0; gui_inv_win(w); } }
+static void term_tick(Window *w, uint64_t ms) {
+    Term *t = w->st; (void)ms; char l[120]; int r = 0, got = 0;
+    while ((r = net_ping_step(l, sizeof l)) == 1) { t_print(t, l); got = 1; }
+    if (got || r < 0) { t->sb = 0; gui_inv_win(w); }
+}
 
 // ---------------- DOSYALAR ----------------
 typedef struct { int sel; uint64_t lastclk; int lastsel; } Files;
@@ -210,7 +228,7 @@ typedef struct { int x, y, w, h, id; const char *lbl; } Btn;
 static int set_layout(Btn *b, int x, int y, int cw) {
     int n = 0, bw = S(78), bh = S(28), rowh = S(54); (void)cw;
     for (int i = 0; i < 4; i++) { static const char *l[] = {"1x", "2x", "3x", "4x"}; b[n++] = (Btn){x + S(190) + i * (bw + S(6)), y + S(2), bw, bh, 10 + i, l[i]}; }
-    for (int i = 0; i < 4; i++) { static const char *l[] = {"Mavi", "Yeşil", "Mor", "Gri"}; b[n++] = (Btn){x + S(190) + i * (bw + S(6)), y + rowh + S(2), bw, bh, 20 + i, l[i]}; }
+    for (int i = 0; i < 4; i++) { static const char *l[] = {"Okyanus", "Orman", "Batım", "Grafit"}; b[n++] = (Btn){x + S(190) + i * (bw + S(6)), y + rowh + S(2), bw, bh, 20 + i, l[i]}; }
     b[n++] = (Btn){x + S(190), y + 2 * rowh + S(2), bw, bh, 30, "TR-Q"}; b[n++] = (Btn){x + S(190) + bw + S(6), y + 2 * rowh + S(2), bw, bh, 31, "US"};
     for (int i = 0; i < 4; i++) { static const char *l[] = {"1", "2", "3", "4"}; b[n++] = (Btn){x + S(190) + i * (bw + S(6)), y + 3 * rowh + S(2), bw, bh, 40 + i, l[i]}; }
     b[n++] = (Btn){x + S(190), y + 4 * rowh + S(2), S(40), bh, 50, "-"}; b[n++] = (Btn){x + S(190) + S(100), y + 4 * rowh + S(2), S(40), bh, 51, "+"};
@@ -224,8 +242,9 @@ static void set_draw(Window *w, int x, int y, int cw, int ch) {
     for (int i = 0; i < n; i++) {
         int on = (b[i].id >= 10 && b[i].id < 14 && g_scale == b[i].id - 9) || (b[i].id >= 20 && b[i].id < 24 && (int)g_theme == b[i].id - 20) ||
                  (b[i].id == 30 && g_layout == 0) || (b[i].id == 31 && g_layout == 1) || (b[i].id >= 40 && b[i].id < 44 && g_mouse_speed == b[i].id - 39);
-        gfx_fill(b[i].x, b[i].y, b[i].w, b[i].h, on ? RGB(0x8A, 0xA0, 0xE0) : RGB(0xF4, 0xF6, 0xFA)); gfx_frame(b[i].x, b[i].y, b[i].w, b[i].h, C_WIN_FRM, 1);
-        gfx_text(b[i].x + (b[i].w - gfx_text_w(b[i].lbl, s)) / 2, b[i].y + (b[i].h - CH(s)) / 2, b[i].lbl, C_TEXT, s);
+        if (on) gfx_rrect(b[i].x, b[i].y, b[i].w, b[i].h, S(6), RGB(0x4E, 0x86, 0xE8), RGB(0x2A, 0x5B, 0xC6), 255);
+        else { gfx_rrect(b[i].x, b[i].y, b[i].w, b[i].h, S(6), RGB(0xFF, 0xFF, 0xFF), RGB(0xF0, 0xF3, 0xFA), 255); gfx_frame(b[i].x, b[i].y, b[i].w, b[i].h, RGB(0xC2, 0xCC, 0xDF), 1); }
+        gfx_text(b[i].x + (b[i].w - gfx_text_w(b[i].lbl, s)) / 2, b[i].y + (b[i].h - CH(s)) / 2, b[i].lbl, on ? RGB(255, 255, 255) : C_TEXT, s);
     }
     char t[16]; ksnprintf(t, sizeof t, "%s%d", g_tz_hours >= 0 ? "+" : "", g_tz_hours);
     gfx_text(x + S(10) + S(190) + S(48), y + S(14) + 4 * rowh + S(6), t, C_TEXT, s);
@@ -257,7 +276,7 @@ static void sys_draw(Window *w, int x, int y, int cw, int ch) {
     ksnprintf(b, sizeof b, "Çalışma  : %d dk %d sn", (int)(sec / 60), (int)(sec % 60)); gfx_text(x + S(12), yy, b, C_TEXT, s); yy += fh * 2; (void)l;
     gfx_text(x + S(12), yy, "Yazı tipi: JetBrains Mono (SIL OFL 1.1)", RGB(0x50, 0x50, 0x60), s);
 }
-const AppDef app_term = {"Terminal", "TRM", RGB(0x20, 0x30, 0x20), 700, 440, term_init, term_draw, term_key, term_mouse, 0, term_close};
+const AppDef app_term = {"Terminal", "TRM", RGB(0x20, 0x30, 0x20), 780, 460, term_init, term_draw, term_key, term_mouse, term_tick, term_close};
 const AppDef app_files = {"Dosyalar", "FIL", RGB(0xE0, 0xC0, 0x40), 460, 340, files_init, files_draw, files_key, files_mouse, 0, files_close};
 const AppDef app_snake = {"Yılan", "SNK", RGB(0x30, 0xB0, 0x50), 560, 460, snake_init, snake_draw, snake_key, 0, snake_tick, snake_close};
 const AppDef app_settings = {"Ayarlar", "SET", RGB(0x70, 0x80, 0xA0), 600, 360, set_init, set_draw, 0, set_mouse, 0, 0};
