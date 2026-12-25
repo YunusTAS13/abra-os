@@ -189,5 +189,6 @@ void usb_init(void);
 void usb_poll(void);
 int  usb_kbd_present(void);
 int  usb_mouse_present(void);
+void usb_info(char *out, int n);
 void plat_usb_sc(uint8_t b);
 void plat_usb_mouse(int dx, int dy, int btn, int wheel);

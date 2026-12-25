@@ -49,8 +49,10 @@ static void term_cmd(Window *w, Term *t, char *cmd) {
         t_print(t, "Komutlar:\n  yardim            bu yardım\n  temizle           ekranı temizle\n  yaz <metin>       metni yazdır\n  surum             sürüm bilgisi\n  bilgi             sistem özeti\n"
                    "  bellek            bellek durumu\n  saat              tarih ve saat\n  ls                dosyaları listele\n  oku <dosya>       dosyayı göster\n  kaydet <d> <m>    dosyaya yaz\n"
                    "  sil <dosya>       dosyayı sil\n  kopyala <a> <b>   dosya kopyala\n  ac <uygulama|dosya>  uygulama/dosya aç\n  hesapla <ifade>   örn: hesapla (2+3)*4\n"
-                   "  ip                ağ bağlantısı bilgisi\n  ping <ip|ad> [n]  örn: ping 10.0.2.2 veya ping google.com\n"
+                   "  ip                ağ bağlantısı bilgisi\n  ping <ip|ad> [n]  örn: ping 10.0.2.2 veya ping google.com\n  usb               USB denetleyici ve cihaz bilgisi\n"
                    "  klavye tr / us    klavye düzeni\n  yenidenbaslat     yeniden başlat\n  kapat             bilgisayarı kapat\n  Uygulamalar: notepad calc paint term dosyalar yilan ayarlar sistem mayin");
+    } else if (!strcmp(c, "usb")) {
+        char ub[160]; usb_info(ub, sizeof ub); t_print(t, ub);
     } else if (!strcmp(c, "ip") || !strcmp(c, "ag") || !strcmp(c, "ifconfig")) {
         char b[512]; net_cfg(b, sizeof b); t_print(t, b);
     } else if (!strcmp(c, "ping")) {
@@ -67,6 +69,7 @@ static void term_cmd(Window *w, Term *t, char *cmd) {
         char cpu[64]; cpu_brand(cpu); t_printf(t, "ABRA OS %s", ABRA_VERSION); t_printf(t, "Önyükleme : %s", plat_name()); t_printf(t, "İşlemci   : %s", cpu);
         t_printf(t, "Ekran     : %dx%d", gfx_w, gfx_h); t_printf(t, "Bellek    : %d MB boş / %d MB", (int)(heap_free_bytes() >> 20), (int)(heap_total_bytes() >> 20));
         t_printf(t, "Klavye    : %s", g_layout ? "US" : "TR-Q");
+        { char ub[160]; usb_info(ub, sizeof ub); t_print(t, ub); }
         { char nb[256]; net_cfg(nb, sizeof nb); char *nl = nb; int c = 0; while (*nl) { char ln[80]; int k = 0; while (*nl && *nl != '\n') { if (k < 79) ln[k++] = *nl; nl++; } if (*nl == '\n') nl++; ln[k] = 0;
             if (!strncmp(ln, "IP     :", 8) || !strncmp(ln, "Ağ     :", 7)) t_print(t, ln); if (++c > 8) break; } }
     }
@@ -273,6 +276,7 @@ static void sys_draw(Window *w, int x, int y, int cw, int ch) {
     ksnprintf(b, sizeof b, "İşlemci  : %s", cpu); gfx_text(x + S(12), yy, b, C_TEXT, s); yy += fh;
     ksnprintf(b, sizeof b, "Ekran    : %d x %d", gfx_w, gfx_h); gfx_text(x + S(12), yy, b, C_TEXT, s); yy += fh;
     ksnprintf(b, sizeof b, "Bellek   : %d MB boş / %d MB", (int)(heap_free_bytes() >> 20), (int)(heap_total_bytes() >> 20)); gfx_text(x + S(12), yy, b, C_TEXT, s); yy += fh;
+    { char ub[160]; usb_info(ub, sizeof ub); gfx_text(x + S(12), yy, ub, C_TEXT, s); yy += fh; }
     ksnprintf(b, sizeof b, "Çalışma  : %d dk %d sn", (int)(sec / 60), (int)(sec % 60)); gfx_text(x + S(12), yy, b, C_TEXT, s); yy += fh * 2; (void)l;
     gfx_text(x + S(12), yy, "Yazı tipi: JetBrains Mono (SIL OFL 1.1)", RGB(0x50, 0x50, 0x60), s);
 }
@@ -280,4 +284,4 @@ const AppDef app_term = {"Terminal", "TRM", RGB(0x20, 0x30, 0x20), 780, 460, ter
 const AppDef app_files = {"Dosyalar", "FIL", RGB(0xE0, 0xC0, 0x40), 460, 340, files_init, files_draw, files_key, files_mouse, 0, files_close};
 const AppDef app_snake = {"Yılan", "SNK", RGB(0x30, 0xB0, 0x50), 560, 460, snake_init, snake_draw, snake_key, 0, snake_tick, snake_close};
 const AppDef app_settings = {"Ayarlar", "SET", RGB(0x70, 0x80, 0xA0), 600, 360, set_init, set_draw, 0, set_mouse, 0, 0};
-const AppDef app_system = {"Sistem", "SYS", RGB(0x90, 0x60, 0xC0), 520, 280, sys_init, sys_draw, 0, 0, sys_tick, 0};
+const AppDef app_system = {"Sistem", "SYS", RGB(0x90, 0x60, 0xC0), 560, 310, sys_init, sys_draw, 0, 0, sys_tick, 0};
