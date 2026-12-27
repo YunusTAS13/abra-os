@@ -69,32 +69,53 @@ int utf8_decode(const char **pp) {
     int c = *p;
     if (!c) return 0;
     if (c < 0x80) { *pp += 1; return c; }
-    if ((c & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) { *pp += 2; return ((c & 0x1F) << 6) | (p[1] & 0x3F); }
-    if ((c & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
-        *pp += 3; return ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+    int count = c >= 0xC2 && c <= 0xDF ? 2 :
+                c >= 0xE0 && c <= 0xEF ? 3 :
+                c >= 0xF0 && c <= 0xF4 ? 4 : 0;
+    if (count) {
+        uint32_t cp = c & (0x7F >> count);
+        for (int i = 1; i < count; i++) {
+            if ((p[i] & 0xC0) != 0x80) goto invalid;
+            cp = (cp << 6) | (p[i] & 0x3F);
+        }
+        if ((count == 3 && cp < 0x800) || (count == 4 && cp < 0x10000) ||
+            (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) goto invalid;
+        *pp += count; return cp;
     }
+invalid:
     *pp += 1; return '?';
 }
 int utf8_encode(uint32_t cp, char *o) {
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = '?';
     if (cp < 0x80) { o[0] = cp; return 1; }
     if (cp < 0x800) { o[0] = 0xC0 | (cp >> 6); o[1] = 0x80 | (cp & 0x3F); return 2; }
+    if (cp >= 0x10000) {
+        o[0] = 0xF0 | (cp >> 18); o[1] = 0x80 | ((cp >> 12) & 0x3F);
+        o[2] = 0x80 | ((cp >> 6) & 0x3F); o[3] = 0x80 | (cp & 0x3F); return 4;
+    }
     o[0] = 0xE0 | (cp >> 12); o[1] = 0x80 | ((cp >> 6) & 0x3F); o[2] = 0x80 | (cp & 0x3F); return 3;
 }
 
 // ---- yigin (first-fit, birlestirmeli) ----
-typedef struct HB { size_t size; struct HB *next; int free; int pad; } HB;   // 32 bayt
+typedef struct HB { size_t size; struct HB *next; int free; int pad; uint64_t reserved; } HB;
+_Static_assert(sizeof(HB) % 16 == 0, "Heap header must preserve 16-byte alignment");
 static HB *heap_head; static size_t heap_tot;
 void heap_init(void *base, size_t size) {
-    uintptr_t b = ((uintptr_t)base + 15) & ~15ul;
-    size -= b - (uintptr_t)base;
+    heap_head = 0; heap_tot = 0;
+    if (!base || (uintptr_t)base > UINTPTR_MAX - 15) return;
+    uintptr_t b = ((uintptr_t)base + 15) & ~(uintptr_t)15;
+    size_t skip = b - (uintptr_t)base;
+    if (size < skip || size - skip < sizeof(HB)) return;
+    size -= skip;
     heap_head = (HB *)b; heap_head->size = size - sizeof(HB); heap_head->next = 0; heap_head->free = 1;
     heap_tot = size;
 }
 void *kmalloc(size_t n) {
-    n = (n + 15) & ~15ul; if (!n) n = 16;
+    if (n > SIZE_MAX - 15) return 0;
+    n = (n + 15) & ~(size_t)15; if (!n) n = 16;
     for (HB *b = heap_head; b; b = b->next) {
         if (!b->free || b->size < n) continue;
-        if (b->size >= n + sizeof(HB) + 32) {
+        if (b->size - n >= sizeof(HB) + 32) {
             HB *r = (HB *)((uint8_t *)(b + 1) + n);
             r->size = b->size - n - sizeof(HB); r->next = b->next; r->free = 1;
             b->size = n; b->next = r;

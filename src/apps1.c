@@ -1,29 +1,12 @@
 // Not Defteri, Hesap Makinesi, Boya
 #include "kdefs.h"
 
-FsFile g_files[FS_MAX];
-FsFile *fs_find(const char *n) { for (int i = 0; i < FS_MAX; i++) if (g_files[i].used && !strcmp(g_files[i].name, n)) return &g_files[i]; return 0; }
-FsFile *fs_create(const char *n) {
-    FsFile *f = fs_find(n); if (f) return f;
-    for (int i = 0; i < FS_MAX; i++) if (!g_files[i].used) { memset(&g_files[i], 0, sizeof(FsFile)); strncpy_s(g_files[i].name, n, 32); g_files[i].used = true; return &g_files[i]; }
-    return 0;
-}
-int fs_write(const char *n, const void *d, uint32_t len) {
-    FsFile *f = fs_create(n); if (!f) return -1;
-    if (len + 1 > f->cap) { uint8_t *nb = kmalloc(len + 1); if (!nb) return -1; kfree(f->data); f->data = nb; f->cap = len + 1; }
-    memcpy(f->data, d, len); f->data[len] = 0; f->size = len; return 0;
-}
-int fs_delete(const char *n) { FsFile *f = fs_find(n); if (!f) return -1; kfree(f->data); memset(f, 0, sizeof *f); return 0; }
-void fs_init(void) {
-    const char *r = "ABRA OS'a hoş geldiniz!\n\nBu dosya RAM diskte durur; kapatınca silinir.\nNot Defteri'nde Ctrl+S ile kaydedebilirsiniz.\nTerminal için 'yardim' yazın.\n";
-    fs_write("OKU.TXT", r, strlen(r));
-    const char *h = "HELLO WORLD!\n"; fs_write("HELLO.TXT", h, strlen(h));
-}
-
 // ---------------- NOT DEFTERI ----------------
 char g_clip[2048];
 typedef struct { uint16_t *b; int len, cap, cur, top, left, sel; char file[32]; int modified; int mode; char inp[32]; int inplen; } Note;
-static void note_ins(Note *n, uint16_t c) {
+static void note_ins(Note *n, uint32_t c) {
+    /* The editor stores BMP characters in 16-bit cells. */
+    if (c > 0xFFFF) c = '?';
     if (n->len + 2 > n->cap) { int nc = n->cap * 2; uint16_t *nb = kmalloc(nc * 2); if (!nb) return; memcpy(nb, n->b, n->len * 2); kfree(n->b); n->b = nb; n->cap = nc; }
     memmove(n->b + n->cur + 1, n->b + n->cur, (n->len - n->cur) * 2); n->b[n->cur++] = c; n->len++; n->modified = 1;
 }

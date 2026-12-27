@@ -94,6 +94,16 @@ static void kq_push(uint32_t key, uint32_t mods) {
     kq[kq_t].key = key; kq[kq_t].mods = mods; kq_t = n;
 }
 static MouseEvt macc; static int mdirty;
+// Fare dugmesi kenarlarini kaybetmemek icin kucuk kuyruk (hizli bas-birak dahil).
+static uint8_t mbq[32]; static int mbq_h, mbq_t, mbtn_rep;
+static void mbtn_hw_set(int b) {
+    b &= 7;
+    int last = (mbq_h == mbq_t) ? mbtn_rep : mbq[(mbq_t - 1) & 31];
+    if (b == last) return;
+    int n = (mbq_t + 1) & 31;
+    if (n == mbq_h) mbq_h = (mbq_h + 1) & 31;
+    mbq[mbq_t] = (uint8_t)b; mbq_t = n;
+}
 static void kbd_byte(uint8_t b) {
     if (b == 0xE0) { e0 = 1; return; }
     if (b == 0xFA || b == 0xAA || b == 0xFE || b == 0xE1) return;
@@ -134,7 +144,7 @@ static void mouse_byte(uint8_t b) {
     mpn = 0;
     int dx = mpk[1] - ((mpk[0] & 0x10) ? 256 : 0), dy = mpk[2] - ((mpk[0] & 0x20) ? 256 : 0);
     if (mpk[0] & 0xC0) { dx = dy = 0; }
-    macc.dx += dx; macc.dy -= dy; mbtn = mpk[0] & 7;
+    macc.dx += dx; macc.dy -= dy; mbtn_hw_set(mpk[0] & 7);
     if (mouse_pkt4) { int w = mpk[3] & 15; if (w & 8) w -= 16; macc.wheel -= w; }
     mdirty = 1;
 }
@@ -143,8 +153,14 @@ static void ps2_pump(void) {
         uint8_t st = inb(0x64);
         if (!(st & 1)) break;
         uint8_t b = inb(0x60);
-        if (st & 0x20) mouse_byte(b); else kbd_byte(b);
+        if (st & 0x20) { if (!usb_mouse_present()) mouse_byte(b); }
+        else { if (!usb_kbd_present()) kbd_byte(b); }
     }
+}
+// USB HID surucusu (usb.c) cagirir: ham PS/2 scancode baytlarini ve fare hareketini mevcut akisa besler.
+void plat_usb_sc(uint8_t b) { kbd_byte(b); }
+void plat_usb_mouse(int dx, int dy, int btn, int wheel) {
+    macc.dx += dx; macc.dy += dy; mbtn_hw_set(btn); macc.wheel -= wheel; mdirty = 1;
 }
 
 // ================= UEFI =================
@@ -425,6 +441,7 @@ void plat_init(BootInfo *bi) {
         if (ok) tsc_per_ms = (b - a) * 1193182 / (11932 * 1000ull); if (!tsc_per_ms) tsc_per_ms = 2000000;
         bios_fb_cache(bi->fb_base, (uint64_t)bi->fb_pitch * bi->fb_h);
         ps2_init();
+        usb_init();
     } else if (g_platform == 1) {
         g_layout = 0;
     } else { g_layout = 0; }
@@ -435,6 +452,7 @@ int plat_poll_key(KeyEvent *k) {
     if (g_platform == 2) { uint32_t a, b; if (H->poll_key(&a, &b)) { k->key = a; k->mods = b; return 1; } return 0; }
     if (g_platform == 1) return efi_poll_key(k);
     ps2_pump();
+    usb_poll();
     if (kq_h == kq_t) return 0;
     *k = kq[kq_h]; kq_h = (kq_h + 1) & 31; return 1;
 }
@@ -445,9 +463,11 @@ int plat_poll_mouse(MouseEvt *m) {
     }
     if (g_platform == 1) return efi_poll_mouse(m);
     ps2_pump();
-    static int lastb;
-    if (!mdirty && mbtn == lastb) return 0;
-    *m = macc; m->btn = mbtn; m->absolute = 0; lastb = mbtn;
+    usb_poll();
+    int have = 0;
+    if (mbq_h != mbq_t) { mbtn_rep = mbq[mbq_h]; mbq_h = (mbq_h + 1) & 31; have = 1; }
+    if (!have && !mdirty) return 0;
+    *m = macc; m->btn = mbtn_rep; m->absolute = 0; m->ax = 0; m->ay = 0;
     memset(&macc, 0, sizeof macc); mdirty = 0; return 1;
 }
 void plat_frame_hook(int n) { if (g_platform == 2 && H->frame) H->frame(n); }

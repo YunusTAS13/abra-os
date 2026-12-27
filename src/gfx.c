@@ -118,6 +118,81 @@ void gfx_blit(int dx, int dy, const uint32_t *src, int sw, int sh, int sx, int s
 }
 uint32_t gfx_get_pixel(int x, int y) { return unpack(back[(size_t)y * gfx_w + x]); }
 
+// ---- gelismis cizim: saydamlik, yuvarlak koseler, gradyan, daire ----
+static double fsqrt_(double x) { if (x <= 0) return 0; double g = x > 1 ? x : 1; for (int i = 0; i < 28; i++) g = 0.5 * (g + x / g); return g; }
+uint32_t gfx_mix(uint32_t a, uint32_t b, uint32_t t) {
+    if (t > 256) t = 256;
+    int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+    int br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+    int r = ar + ((br - ar) * (int)t) / 256, g = ag + ((bg - ag) * (int)t) / 256, bl = ab + ((bb - ab) * (int)t) / 256;
+    return RGB(r, g, bl);
+}
+void gfx_px(int x, int y, uint32_t rgb, int a) {
+    if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1 || a <= 0) return;
+    uint32_t *p = &back[(size_t)y * gfx_w + x];
+    if (a >= 255) { *p = pack(rgb); return; }
+    uint32_t d = unpack(*p);
+    int dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
+    int sr = (rgb >> 16) & 255, sg = (rgb >> 8) & 255, sb = rgb & 255;
+    int r = (sr * a + dr * (255 - a)) / 255, g = (sg * a + dg * (255 - a)) / 255, b = (sb * a + db * (255 - a)) / 255;
+    *p = pack(RGB(r, g, b));
+}
+void gfx_fill_a(int x, int y, int w, int h, uint32_t rgb, int a) {
+    int x0 = x < cx0 ? cx0 : x, y0 = y < cy0 ? cy0 : y;
+    int x1 = x + w > cx1 ? cx1 : x + w, y1 = y + h > cy1 ? cy1 : y + h;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) gfx_px(i, j, rgb, a);
+    gfx_mark(x0, y0, x1 - x0, y1 - y0);
+}
+void gfx_rrect4(int x, int y, int w, int h, int rt, int rb, uint32_t c0, uint32_t c1, int a) {
+    if (w <= 0 || h <= 0 || a <= 0) return;
+    if (rt > h / 2) rt = h / 2; if (rb > h / 2) rb = h / 2;
+    if (rt > w / 2) rt = w / 2; if (rb > w / 2) rb = w / 2;
+    int x0 = x < cx0 ? cx0 : x, y0 = y < cy0 ? cy0 : y;
+    int x1 = x + w > cx1 ? cx1 : x + w, y1 = y + h > cy1 ? cy1 : y + h;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int py = y0; py < y1; py++) {
+        double cy = py + 0.5, off = 0; int skip = 0;
+        if (rt > 0 && cy < y + rt) { double dy = (y + rt) - cy; if (dy >= rt) skip = 1; else off = rt - fsqrt_(rt * rt - dy * dy); }
+        else if (rb > 0 && cy > y + h - rb) { double dy = cy - (y + h - rb); if (dy >= rb) skip = 1; else off = rb - fsqrt_(rb * rb - dy * dy); }
+        if (skip) continue;
+        int t = (int)((cy - y) * 256.0 / h); if (t < 0) t = 0; if (t > 256) t = 256;
+        uint32_t col = gfx_mix(c0, c1, (uint32_t)t);
+        double lx = x + off, rx = x + w - off; if (rx <= lx) continue;
+        if (a < 255) {
+            int l = (int)lx, r = (int)rx; if (l < x0) l = x0; if (r + 1 > x1) r = x1 - 1;
+            for (int px = l; px <= r; px++) gfx_px(px, py, col, a);
+            continue;
+        }
+        int flx = (int)lx, full_l = flx, partial_l = 0; double covl = 0;
+        if (lx > flx + 1e-9) { full_l = flx + 1; covl = flx + 1 - lx; if (covl > 1) covl = 1; partial_l = 1; }
+        int frx = (int)rx, full_r = frx, partial_r = 0; double covr = 0;
+        if (rx > frx + 1e-9) { full_r = frx; covr = rx - frx; if (covr > 1) covr = 1; partial_r = 1; }
+        int fs = full_l > x0 ? full_l : x0, fe = full_r < x1 ? full_r : x1;
+        if (fe > fs) {
+            uint32_t p = pack(col), *d = back + (size_t)py * gfx_w + fs; size_t n = (size_t)(fe - fs);
+            asm volatile("rep stosl" : "+D"(d), "+c"(n) : "a"(p) : "memory");
+        }
+        if (partial_l && flx >= x0 && flx < x1) gfx_px(flx, py, col, (int)(covl * 255 + 0.5));
+        if (partial_r && frx >= x0 && frx < x1) gfx_px(frx, py, col, (int)(covr * 255 + 0.5));
+    }
+    gfx_mark(x0, y0, x1 - x0, y1 - y0);
+}
+void gfx_rrect(int x, int y, int w, int h, int r, uint32_t c0, uint32_t c1, int a) { gfx_rrect4(x, y, w, h, r, r, c0, c1, a); }
+void gfx_circle(int cx, int cy, int r, uint32_t col, int a) {
+    if (r <= 0) return;
+    int x0 = cx - r - 2, y0 = cy - r - 2, x1 = cx + r + 2, y1 = cy + r + 2;
+    if (x0 < cx0) x0 = cx0; if (y0 < cy0) y0 = cy0; if (x1 > cx1) x1 = cx1; if (y1 > cy1) y1 = cy1;
+    if (x0 >= x1 || y0 >= y1) return;
+    for (int py = y0; py < y1; py++) for (int px = x0; px < x1; px++) {
+        double dx = px + 0.5 - cx, dy = py + 0.5 - cy;
+        double cov = r + 0.5 - fsqrt_(dx * dx + dy * dy);
+        if (cov <= 0) continue; if (cov > 1) cov = 1;
+        gfx_px(px, py, col, (int)(a * cov + 0.5));
+    }
+    gfx_mark(x0, y0, x1 - x0, y1 - y0);
+}
+
 // ---- imlec ----
 static const char *cur_spr[19] = {
  "X           ","XX          ","XoX         ","XooX        ","XoooX       ","XooooX      ","XoooooX     ",
