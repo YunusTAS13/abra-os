@@ -1,12 +1,30 @@
-# ABRA OS 1.0
+<div align="center">
 
-Sıfırdan yazılmış, x86-64 işletim sistemi: kendi bootloader'ı, kendi çekirdeği, kendi grafik katmanı, pencere yöneticisi ve 9 uygulaması. Harici bir bootloader (GRUB vb.), libc ya da hazır GUI kütüphanesi kullanılmaz.
+![ABRA OS](screenshots/banner.png)
 
-Tek bir hibrit ISO hem **Legacy BIOS (MBR/CSM)** hem de **64-bit UEFI** ile açılır; Ventoy, QEMU veya USB'ye `dd` / Rufus (DD modu) ile yazılarak kullanılabilir.
+# ABRA OS
 
-![Masaüstü ve Not Defteri](screenshots/01_masaustu_notdefteri.png)
+**Sıfırdan yazılmış x86-64 işletim sistemi** — kendi bootloader'ı, kendi çekirdeği, kendi grafik katmanı, pencere yöneticisi ve 9 uygulaması.
+
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-brightgreen.svg)](LICENSE)
+[![Platform: x86-64](https://img.shields.io/badge/platform-x86--64-blue.svg)](#)
+[![Önyükleme: BIOS + UEFI](https://img.shields.io/badge/%C3%B6ny%C3%BCkleme-BIOS%20%2B%20UEFI-orange.svg)](#)
+[![Dil: C + Assembly](https://img.shields.io/badge/dil-C%20%2B%20Assembly-00599C.svg)](#)
+
+Tek bir hibrit ISO hem **Legacy BIOS (MBR/CSM)** hem de **64-bit UEFI** ile açılır.<br>
+Ventoy, QEMU veya USB'ye `dd` / Rufus (DD modu) ile yazılarak kullanılabilir.
+
+</div>
+
+> Harici bir bootloader (GRUB vb.), libc ya da hazır GUI kütüphanesi kullanılmaz.
+
+---
 
 ## Ekran Görüntüleri
+
+| Masaüstü ve Not Defteri | |
+|---|---|
+| ![Masaüstü ve Not Defteri](screenshots/01_masaustu_notdefteri.png) | |
 
 | Açılış ekranı | Başlat menüsü |
 |---|---|
@@ -21,6 +39,8 @@ Tek bir hibrit ISO hem **Legacy BIOS (MBR/CSM)** hem de **64-bit UEFI** ile aç�
 | ![Ayarlar](screenshots/07_ayarlar.png) | ![Mayın Tarlası](screenshots/08_mayin_tarlasi.png) |
 
 ![Gün batımı teması](screenshots/10_tema_gun_batimi.png)
+
+> Ekran görüntüleri 1.0 sürümüne aittir.
 
 ## Özellikler
 
